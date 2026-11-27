@@ -1,15 +1,3 @@
-      - name: Icono de la app
-        run: |
-          mkdir -p assets
-          cp icon.png assets/icon-only.png
-          cp icon.png assets/icon-foreground.png
-          npm install @capacitor/assets
-          npx capacitor-assets generate --android --iconBackgroundColor '#0C2326' --iconBackgroundColorDark '#0C2326'
-
-
-
-
-
 name: Compilar APK
 on:
   push:
@@ -52,6 +40,13 @@ jobs:
             }
           }
           JAVA
+      - name: Icono de la app
+        run: |
+          mkdir -p assets
+          cp icon.png assets/icon-only.png
+          cp icon.png assets/icon-foreground.png
+          npm install @capacitor/assets
+          npx capacitor-assets generate --android --iconBackgroundColor '#0C2326' --iconBackgroundColorDark '#0C2326'
       - name: Compilar
         run: |
           cd android
