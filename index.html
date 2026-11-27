@@ -87,8 +87,8 @@ button:active{opacity:.8}
     kn:  { name: "nudos",k: 1.94384, max: 120, step: 20, dec: 0 }
   };
   var ORDER = ["kmh", "mph", "ms", "kn"];
-  var MAX_ACC = 50;        // metros: ignorar lecturas con más error que esto
-  var MIN_V = 0.5;         // m/s: por debajo se considera detenido (ruido del GPS)
+  var MAX_ACC = 35;        // metros: ignorar lecturas con más error que esto
+  var MIN_V = 0.6;         // m/s: por debajo se considera detenido (ruido del GPS)
   var MAX_V = 120;         // m/s: descarta saltos imposibles (~432 km/h)
   var STALE_MS = 8000;     // sin lecturas buenas durante este tiempo = señal perdida
   var A0 = -120, A1 = 120; // ángulos del dial
@@ -103,7 +103,7 @@ button:active{opacity:.8}
 
   // ---------- Estado ----------
   var unit = "kmh";
-  var running = false, watchId = null, timer = null, wake = null;
+  var running = false, watchId = null, nativeId = null, timer = null, wake = null;
   var prev = null, smooth = 0, lastGood = 0, hasFix = false, lastTick = 0;
   var st = { dist: 0, moving: 0, elapsed: 0, max: 0 };
   var target = 0, shown = 0, raf = 0;
@@ -217,12 +217,16 @@ button:active{opacity:.8}
     }
 
     var cur = { lat: c.latitude, lon: c.longitude, t: now };
-    var v = null, d = 0;
-    if (c.speed != null && isFinite(c.speed) && c.speed >= 0) v = c.speed;   // velocidad del GPS
+    var v = null, d = 0, dt = 0;
+    if (c.speed != null && isFinite(c.speed) && c.speed >= 0) v = c.speed;   // velocidad Doppler del GPS (la más precisa)
     if (prev) {
+      dt = (now - prev.t) / 1000;
+      if (dt <= 0) return;                                                    // lectura repetida
       d = hav(prev, cur);
-      var dt = (now - prev.t) / 1000;
-      if (v === null && dt > 0.2) v = d / dt;                                  // respaldo: distancia / tiempo
+      if (v === null && dt <= 10) {
+        // Respaldo: distancia / tiempo, solo si el desplazamiento supera el error del GPS
+        v = (dt >= 0.5 && d > Math.max(3, c.accuracy * 0.6)) ? d / dt : 0;
+      }
     }
     prev = cur;
 
@@ -231,24 +235,31 @@ button:active{opacity:.8}
 
     lastGood = Date.now(); hasFix = true;
     if (v < MIN_V) { v = 0; d = 0; smooth = 0; }
-    else { smooth = smooth * 0.4 + v * 0.6; v = smooth; }
+    else {
+      // Suavizado que depende del tiempo entre lecturas
+      var k = dt > 0 ? 1 - Math.exp(-dt / 1.0) : 0.6;
+      smooth = smooth === 0 ? v : smooth + (v - smooth) * k;
+      v = smooth;
+      if (d > 0 && dt > 0 && d / dt <= MAX_V) st.dist += d;
+    }
 
-    if (d > 0) st.dist += d;
     if (v > st.max) st.max = v;
     refresh(v);
-    say("GPS activo", "ok");
+    say(isNative() ? "GPS activo (nativo)" : "GPS activo", "ok");
   }
 
   function onErr(e) {
-    if (e.code === 1) {
+    var msg = ((e && e.message) || "").toLowerCase();
+    var code = e && e.code;
+    if (code === 1 || /denied|permission|permiso/.test(msg)) {
       stop();
-      say("Permiso de ubicación denegado. Actívalo en los ajustes del navegador para este sitio y toca Iniciar.", "bad");
-    } else if (e.code === 2) {
+      say("Permiso de ubicación denegado. Actívalo en Ajustes > Apps > Velocímetro > Permisos > Ubicación (precisa) y toca Iniciar.", "bad");
+    } else if (code === 2 || /disabled|unavailable|desactiv/.test(msg)) {
       say("No se pudo obtener la ubicación. Activa el GPS del teléfono.", "bad");
-    } else if (e.code === 3) {
+    } else if (code === 3 || /timeout/.test(msg)) {
       say("El GPS tarda en responder. Sigue intentando…", "warn");
     } else {
-      say("Error de ubicación desconocido.", "bad");
+      say("Error de ubicación: " + (msg || "desconocido"), "bad");
     }
   }
 
@@ -284,22 +295,63 @@ button:active{opacity:.8}
     if (document.visibilityState === "visible" && running) lock();
   });
 
+  // ---------- GPS (nativo en la APK, navegador en la web) ----------
+  function isNative() {
+    return !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" &&
+              window.Capacitor.isNativePlatform() && window.Capacitor.Plugins &&
+              window.Capacitor.Plugins.Geolocation);
+  }
+
+  function beginWatch() {
+    var opts = { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 };
+    if (isNative()) {
+      var G = window.Capacitor.Plugins.Geolocation;
+      G.requestPermissions({ permissions: ["location"] }).then(function (r) {
+        if (!running) return;
+        if (r && r.location !== "granted") {
+          if (r.coarseLocation === "granted") {
+            say("Solo tienes ubicación aproximada. Activa «Usar ubicación precisa» en los permisos de la app.", "bad");
+          } else {
+            onErr({ code: 1 });
+          }
+          if (!r || r.coarseLocation !== "granted") return;
+        }
+        return G.watchPosition(opts, function (pos, err) {
+          if (err) onErr(err); else if (pos) onPos(pos);
+        }).then(function (id) {
+          if (!running) { try { G.clearWatch({ id: id }); } catch (e) {} } else { nativeId = id; }
+        });
+      }).catch(function (e) { onErr(e); });
+    } else {
+      watchId = navigator.geolocation.watchPosition(onPos, onErr, opts);
+    }
+  }
+
+  function endWatch() {
+    if (nativeId !== null) {
+      try { window.Capacitor.Plugins.Geolocation.clearWatch({ id: nativeId }); } catch (e) {}
+      nativeId = null;
+    }
+    if (watchId !== null) { try { navigator.geolocation.clearWatch(watchId); } catch (e) {} watchId = null; }
+  }
+
   // ---------- Control ----------
   function start() {
-    if (!("geolocation" in navigator)) {
-      say("Este navegador no tiene geolocalización. Prueba con Chrome o Safari actualizados.", "bad");
-      return;
+    if (!isNative()) {
+      if (!("geolocation" in navigator)) {
+        say("Este navegador no tiene geolocalización. Prueba con Chrome o Safari actualizados.", "bad");
+        return;
+      }
+      if (!window.isSecureContext) {
+        say("La ubicación solo funciona con HTTPS. Instala la APK o abre la página desde una dirección HTTPS.", "bad");
+        return;
+      }
     }
-    if (!window.isSecureContext) {
-      say("La ubicación solo funciona con HTTPS. Abre la app desde la dirección de GitHub Pages, no desde un archivo.", "bad");
-      return;
-    }
-    running = true; hasFix = false; prev = null; lastGood = 0; lastTick = Date.now();
+    running = true; hasFix = false; prev = null; smooth = 0; lastGood = 0; lastTick = Date.now();
     el.go.textContent = "Detener"; el.go.classList.add("on");
     say("Buscando señal GPS…", "warn");
     try {
-      watchId = navigator.geolocation.watchPosition(onPos, onErr,
-        { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 });
+      beginWatch();
     } catch (e) {
       stop();
       say("No se pudo iniciar el GPS: " + e.message, "bad");
@@ -310,7 +362,7 @@ button:active{opacity:.8}
   }
   function stop() {
     running = false;
-    if (watchId !== null) { try { navigator.geolocation.clearWatch(watchId); } catch (e) {} watchId = null; }
+    endWatch();
     clearInterval(timer); timer = null;
     unlock();
     smooth = 0; prev = null;
@@ -335,7 +387,7 @@ button:active{opacity:.8}
   load();
   drawDial();
   refresh(0);
-  if (!window.isSecureContext && location.protocol !== "file:") {
+  if (!window.isSecureContext && location.protocol !== "file:" && !isNative()) {
     say("Esta página no usa HTTPS, así que el GPS no funcionará.", "bad");
   }
 })();
