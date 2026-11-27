@@ -25,42 +25,4 @@ jobs:
           npx cap init Velocimetro com.velocimetro.gps --web-dir www
           npx cap add android
           sed -i 's#</manifest>#    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n</manifest>#' android/app/src/main/AndroidManifest.xml
-          cat > android/app/src/main/java/com/velocimetro/gps/MainActivity.java <<'JAVA'
-          package com.velocimetro.gps;
-
-          import android.os.Bundle;
-          import android.view.WindowManager;
-          import com.getcapacitor.BridgeActivity;
-
-          public class MainActivity extends BridgeActivity {
-            @Override
-            public void onCreate(Bundle savedInstanceState) {
-              super.onCreate(savedInstanceState);
-              getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-            }
-          }
-          JAVA
-      - name: Icono de la app
-        run: |
-          mkdir -p assets
-          cp icon.png assets/icon-only.png
-          cp icon.png assets/icon-foreground.png
-          npm install @capacitor/assets
-          npx capacitor-assets generate --android --iconBackgroundColor '#0C2326' --iconBackgroundColorDark '#0C2326'
-      - name: Compilar
-        run: |
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
-      - name: Preparar APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk velocimetro.apk
-      - name: Subir APK como artefacto
-        uses: actions/upload-artifact@v4
-        with:
-          name: velocimetro-apk
-          path: velocimetro.apk
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: apk-${{ github.run_number }}
-          name: Velocímetro APK ${{ github.run_number }}
-          files: velocimetro.apk
+          cat > android/app/src/m
