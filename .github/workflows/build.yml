@@ -21,10 +21,25 @@ jobs:
           mkdir -p www
           cp index.html www/index.html
           npm init -y
-          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/geolocation@7
           npx cap init Velocimetro com.velocimetro.gps --web-dir www
           npx cap add android
           sed -i 's#</manifest>#    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n</manifest>#' android/app/src/main/AndroidManifest.xml
+          cat > android/app/src/main/java/com/velocimetro/gps/MainActivity.java <<'JAVA'
+          package com.velocimetro.gps;
+
+          import android.os.Bundle;
+          import android.view.WindowManager;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+            @Override
+            public void onCreate(Bundle savedInstanceState) {
+              super.onCreate(savedInstanceState);
+              getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            }
+          }
+          JAVA
       - name: Compilar
         run: |
           cd android
@@ -32,6 +47,11 @@ jobs:
           ./gradlew assembleDebug
       - name: Preparar APK
         run: cp android/app/build/outputs/apk/debug/app-debug.apk velocimetro.apk
+      - name: Subir APK como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: velocimetro-apk
+          path: velocimetro.apk
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-${{ github.run_number }}
