@@ -143,7 +143,7 @@ body.over #hudNum{color:#FF5A4A}
   var MAX_ACC = 35;      // m: se ignoran lecturas con más error
   var MIN_V = 0.6;       // m/s: por debajo se considera detenido
   var MAX_V = 120;       // m/s: salto imposible
-  var STALE_MS = 10000;  // sin lecturas buenas = señal perdida
+  var STALE_MS = 25000;  // sin lecturas buenas = señal perdida
   var Q_POS = 3;         // Kalman posición: m/s de movimiento esperado
   var Q_SPD = 3;         // Kalman velocidad: (m/s)^2 por segundo
   var MAX_PTS = 4000;    // puntos máximos por viaje
@@ -340,16 +340,18 @@ body.over #hudNum{color:#FF5A4A}
       say("Señal GPS débil (±" + Math.round(c.accuracy) + " m). Sal a un lugar abierto.", "warn");
       return;
     }
+    if (!isFinite(now) || Math.abs(now - Date.now()) > 120000) now = Date.now();   // hora rara del plugin
     var dt = lastFix ? (now - lastFix) / 1000 : 0;
     if (lastFix && dt <= 0) return;                                    // lectura repetida
-    if (lastFix && dt > 15) { kp = null; ks = null; lowCount = 0; }    // hueco largo: reiniciar filtros
+    if (lastFix && dt > 15) { ks = null; lowCount = 0; }               // hueco: reiniciar solo el filtro de velocidad
+    if (lastFix && dt > 120) kp = null;                                // hueco muy largo: reiniciar también la posición
 
     var prevPos = kp ? { lat: kp.lat, lon: kp.lon } : null;
     var f = posFilter(c.latitude, c.longitude, c.accuracy, dt);
 
     var z = null, sig = 1;
     if (c.speed != null && isFinite(c.speed) && c.speed >= 0) { z = c.speed; sig = 0.5 + c.accuracy * 0.02; }   // Doppler
-    else if (prevPos && dt > 0 && dt <= 10) { z = hav(prevPos, f) / dt; sig = Math.max(1, c.accuracy / dt); }  // respaldo
+    else if (prevPos && dt > 0 && dt <= 60) { z = hav(prevPos, f) / dt; sig = Math.max(1, c.accuracy / dt); }  // respaldo
     lastFix = now;
 
     if (z === null) { say("Esperando una segunda lectura del GPS…", "warn"); return; }
@@ -359,11 +361,11 @@ body.over #hudNum{color:#FF5A4A}
     lowCount = z < MIN_V ? lowCount + 1 : 0;
     var v;
     if (lowCount >= 2) { ks = null; v = 0; }                            // detenido (pausa automática)
-    else { v = spdFilter(z, sig, dt); if (v < 0) v = 0; }
+    else { v = spdFilter(z, sig, dt); if (v < MIN_V) v = 0; }
     curV = v;
 
     if (v > 0) {
-      if (dt > 0 && dt <= 5) st.dist += v * dt;                         // distancia = velocidad filtrada × tiempo
+      if (dt > 0 && dt <= 30) st.dist += v * dt;                         // distancia = velocidad filtrada × tiempo
       if (v > st.max) st.max = v;
     }
     record(f, v, c.altitude, now);
