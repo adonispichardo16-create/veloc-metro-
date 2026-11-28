@@ -4,11 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0C2326">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
 <title>Velocímetro GPS</title>
 <style>
 :root{--bg:#0C2326;--dial:#123237;--ink:#E8F1EC;--mute:#7FA3A0;--needle:#F4D35E;--warn:#F2A65A;--bad:#FF8A7A;--line:#25484D}
+body.over{--needle:#FF5A4A}
 *{box-sizing:border-box}
 html{color-scheme:dark}
 body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font-family:"Avenir Next","Segoe UI",system-ui,sans-serif;display:flex;justify-content:center;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom);-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
@@ -21,7 +20,7 @@ h1{font-size:1.05rem;font-weight:600;margin:0 0 10px;color:var(--mute);letter-sp
 .gauge{position:relative;margin:10px auto 0;width:100%}
 svg{display:block;width:100%;height:auto}
 .track{fill:none;stroke:var(--line);stroke-width:10;stroke-linecap:round}
-.fill{fill:none;stroke:var(--needle);stroke-width:10;stroke-linecap:round;opacity:.35}
+.fill{fill:none;stroke:var(--needle);stroke-width:10;stroke-linecap:round;opacity:.4}
 .tick{stroke:var(--mute);stroke-width:1.5}
 .tick.major{stroke:var(--ink);stroke-width:2.5}
 .lbl{fill:var(--ink);font-size:12px;text-anchor:middle;dominant-baseline:middle;font-variant-numeric:tabular-nums}
@@ -29,17 +28,38 @@ svg{display:block;width:100%;height:auto}
 #needle circle{fill:var(--needle)}
 .readout{position:absolute;left:0;right:0;bottom:6%;text-align:center}
 #num{font-size:4.6rem;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
+body.over #num{color:var(--bad)}
 #unitBtn{margin-top:4px;background:none;border:1px solid var(--mute);color:var(--ink);font:inherit;font-size:1rem;padding:6px 16px;border-radius:999px;min-height:40px}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);margin:14px 0}
-.stats div{padding:10px 6px;border-top:1px solid var(--line);text-align:center}
-.stats b{display:block;font-size:1.25rem;font-variant-numeric:tabular-nums}
-.stats span{font-size:.78rem;color:var(--mute)}
-.row{display:flex;gap:10px}
-.row button{flex:1;min-height:52px;font:inherit;font-size:1.05rem;font-weight:600;border-radius:10px;border:1px solid var(--mute);background:none;color:var(--ink)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);margin:12px 0}
+.stats div{padding:9px 4px;border-top:1px solid var(--line);text-align:center}
+.stats b{display:block;font-size:1.15rem;font-variant-numeric:tabular-nums}
+.stats span{font-size:.74rem;color:var(--mute)}
+.row{display:flex;gap:10px;margin-bottom:10px}
+button{font:inherit;color:var(--ink)}
+.row button{flex:1;min-height:50px;font-size:1rem;font-weight:600;border-radius:10px;border:1px solid var(--mute);background:none}
 #go{background:var(--needle);border-color:var(--needle);color:#0C2326}
 #go.on{background:none;color:var(--ink);border-color:var(--bad)}
+.row.small button{min-height:44px;font-size:.92rem;font-weight:500}
 button:focus-visible{outline:3px solid var(--needle);outline-offset:2px}
 button:active{opacity:.8}
+.panel{position:fixed;inset:0;background:var(--bg);padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom);overflow:auto;display:none;z-index:10}
+.panel.open{display:block}
+.wrap{max-width:440px;margin:0 auto;padding:14px 0 30px}
+.wrap h2{font-size:1.2rem;margin:0 0 12px}
+.trip{border-top:1px solid var(--line);padding:12px 0}
+.trip b{display:block;margin-bottom:2px}
+.trip .meta{font-size:.85rem;color:var(--mute);margin-bottom:8px}
+.trip button{min-height:40px;padding:0 14px;border-radius:8px;border:1px solid var(--mute);background:none;margin-right:8px}
+.muted{color:var(--mute);font-size:.9rem;line-height:1.4}
+label{display:block;margin:14px 0 6px}
+input[type=number]{width:100%;font:inherit;font-size:1.3rem;padding:10px 12px;border-radius:8px;border:1px solid var(--mute);background:var(--dial);color:var(--ink);-webkit-user-select:text;user-select:text}
+#hud{position:fixed;inset:0;background:#000;display:none;flex-direction:column;align-items:center;justify-content:center;z-index:20}
+#hud.open{display:flex}
+#hudBox{transform:scaleX(-1);text-align:center}
+#hudNum{font-size:min(46vw,58vh);font-weight:700;line-height:1;color:var(--needle);font-variant-numeric:tabular-nums}
+#hudUnit{font-size:min(9vw,10vh);color:var(--mute)}
+body.over #hudNum{color:#FF5A4A}
+#hudHint{position:absolute;bottom:calc(14px + env(safe-area-inset-bottom));font-size:.8rem;color:#555;transform:scaleX(-1)}
 </style>
 </head>
 <body>
@@ -62,18 +82,51 @@ button:active{opacity:.8}
 
   <div class="stats">
     <div><b id="max">0</b><span>Máxima</span></div>
-    <div><b id="avg">0</b><span>Promedio</span></div>
+    <div><b id="avg">0</b><span>Promedio en mov.</span></div>
     <div><b id="dist">0.00</b><span id="distU">km</span></div>
-    <div><b id="time">00:00</b><span>Tiempo</span></div>
+    <div><b id="tmov">00:00</b><span>En movimiento</span></div>
+    <div><b id="ttot">00:00</b><span>Total</span></div>
+    <div><b id="tstop">00:00</b><span>Detenido</span></div>
     <div><b id="acc">–</b><span>Precisión GPS</span></div>
     <div><b id="alt">–</b><span>Altitud</span></div>
+    <div><b id="lim">–</b><span>Alerta</span></div>
   </div>
 
   <div class="row">
     <button id="go" type="button">Iniciar</button>
-    <button id="reset" type="button">Reiniciar viaje</button>
+    <button id="save" type="button">Guardar viaje</button>
+  </div>
+  <div class="row small">
+    <button id="hudBtn" type="button">Modo HUD</button>
+    <button id="histBtn" type="button">Historial</button>
+    <button id="setBtn" type="button">Alerta</button>
   </div>
 </main>
+
+<section class="panel" id="histPanel">
+  <div class="wrap">
+    <h2>Historial de viajes</h2>
+    <div class="muted" id="histMsg">Los viajes se guardan en este teléfono. Puedes exportarlos como GPX.</div>
+    <div id="histEmpty" class="muted" style="margin:18px 0">Aún no hay viajes guardados.</div>
+    <div id="histList"></div>
+    <div class="row" style="margin-top:16px"><button id="histClose" type="button">Cerrar</button></div>
+  </div>
+</section>
+
+<section class="panel" id="setPanel">
+  <div class="wrap">
+    <h2>Alerta de velocidad</h2>
+    <p class="muted">Cuando superes el límite, la pantalla se pone roja, suena un pitido y vibra. Escribe 0 para apagarla.</p>
+    <label for="limInput">Límite (<span id="limUnit">km/h</span>)</label>
+    <input id="limInput" type="number" inputmode="decimal" min="0" step="1" value="0">
+    <div class="row" style="margin-top:18px"><button id="setClose" type="button">Listo</button></div>
+  </div>
+</section>
+
+<div id="hud" role="button" aria-label="Salir del modo HUD">
+  <div id="hudBox"><div id="hudNum">0</div><div id="hudUnit">km/h</div></div>
+  <div id="hudHint">Toca la pantalla para salir</div>
+</div>
 
 <script>
 (function () {
@@ -87,57 +140,66 @@ button:active{opacity:.8}
     kn:  { name: "nudos",k: 1.94384, max: 120, step: 20, dec: 0 }
   };
   var ORDER = ["kmh", "mph", "ms", "kn"];
-  var MAX_ACC = 35;        // metros: ignorar lecturas con más error que esto
-  var MIN_V = 0.6;         // m/s: por debajo se considera detenido (ruido del GPS)
-  var MAX_V = 120;         // m/s: descarta saltos imposibles (~432 km/h)
-  var STALE_MS = 8000;     // sin lecturas buenas durante este tiempo = señal perdida
-  var A0 = -120, A1 = 120; // ángulos del dial
+  var MAX_ACC = 35;      // m: se ignoran lecturas con más error
+  var MIN_V = 0.6;       // m/s: por debajo se considera detenido
+  var MAX_V = 120;       // m/s: salto imposible
+  var STALE_MS = 10000;  // sin lecturas buenas = señal perdida
+  var Q_POS = 3;         // Kalman posición: m/s de movimiento esperado
+  var Q_SPD = 3;         // Kalman velocidad: (m/s)^2 por segundo
+  var MAX_PTS = 4000;    // puntos máximos por viaje
+  var A0 = -120, A1 = 120;
 
   // ---------- Elementos ----------
   var $ = function (id) { return document.getElementById(id); };
-  var el = {
-    status: $("status"), num: $("num"), unitBtn: $("unitBtn"), go: $("go"), reset: $("reset"),
-    max: $("max"), avg: $("avg"), dist: $("dist"), distU: $("distU"), time: $("time"),
-    acc: $("acc"), alt: $("alt"), needle: $("needle"), fill: $("fill"), ticks: $("ticks"), track: $("track")
-  };
+  var el = {};
+  ["status","num","unitBtn","go","save","max","avg","dist","distU","tmov","ttot","tstop","acc","alt","lim",
+   "needle","fill","ticks","track","hud","hudNum","hudUnit","hudBtn","histBtn","setBtn","histPanel","setPanel",
+   "histList","histEmpty","histMsg","histClose","setClose","limInput","limUnit"].forEach(function (id) { el[id] = $(id); });
 
   // ---------- Estado ----------
-  var unit = "kmh";
-  var running = false, watchId = null, nativeId = null, timer = null, wake = null;
-  var prev = null, smooth = 0, lastGood = 0, hasFix = false, lastTick = 0;
-  var st = { dist: 0, moving: 0, elapsed: 0, max: 0 };
-  var target = 0, shown = 0, raf = 0;
+  var unit = "kmh", limitMs = 0;
+  var running = false, watchId = null, nativeId = null, bgId = null, timer = null, wake = null, srcLabel = "";
+  var kp = null, ks = null, lastFix = null, lowCount = 0, curV = 0, lastGood = 0, hasFix = false, lastTick = 0, saveCnt = 0;
+  var st = newStats(), trip = newTrip(), lastPt = null;
+  var target = 0, shown = 0, raf = 0, lastBeep = 0, audio = null;
 
-  // Almacenamiento (puede fallar en modo privado)
-  function load() {
+  function newStats() { return { dist: 0, moving: 0, elapsed: 0, stopped: 0, max: 0 }; }
+  function newTrip() { return { start: Date.now(), pts: [] }; }
+
+  // ---------- Almacenamiento ----------
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+  function loadPrefs() {
+    var u = lsGet("vel_unit"); if (UNITS[u]) unit = u;
+    var l = parseFloat(lsGet("vel_limit")); if (isFinite(l) && l > 0) limitMs = l;
     try {
-      var u = localStorage.getItem("vel_unit");
-      if (UNITS[u]) unit = u;
-      var m = parseFloat(localStorage.getItem("vel_max"));
-      if (isFinite(m) && m > 0) st.max = m;
+      var o = JSON.parse(lsGet("vel_cur") || "null");
+      if (o && o.st && o.trip && Array.isArray(o.trip.pts)) { st = o.st; trip = o.trip; }
     } catch (e) {}
   }
-  function save() {
-    try { localStorage.setItem("vel_unit", unit); localStorage.setItem("vel_max", String(st.max)); } catch (e) {}
+  function saveCur() {
+    lsSet("vel_unit", unit); lsSet("vel_limit", String(limitMs));
+    lsSet("vel_cur", JSON.stringify({ st: st, trip: trip }));
+  }
+  function getTrips() {
+    try { var a = JSON.parse(lsGet("vel_trips") || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+  }
+  function putTrips(a) {
+    while (a.length > 40) a.pop();
+    var i = a.length - 1;
+    while (!lsSet("vel_trips", JSON.stringify(a)) && i >= 0) { a[i].pts = []; i--; }  // sin espacio: quitar rutas antiguas
   }
 
   // ---------- Mensajes ----------
-  function say(text, kind) {
-    el.status.textContent = text;
-    el.status.className = kind || "";
-  }
+  function say(text, kind) { el.status.textContent = text; el.status.className = kind || ""; }
 
   // ---------- Dial ----------
-  function pt(a, r) {
-    var rad = a * Math.PI / 180;
-    return [150 + r * Math.sin(rad), 150 - r * Math.cos(rad)];
-  }
+  function pt(a, r) { var rad = a * Math.PI / 180; return [150 + r * Math.sin(rad), 150 - r * Math.cos(rad)]; }
   function drawDial() {
     var u = UNITS[unit], NS = "http://www.w3.org/2000/svg";
     var s = pt(A0, 134), e = pt(A1, 134);
     var d = "M" + s[0] + " " + s[1] + " A134 134 0 1 1 " + e[0] + " " + e[1];
-    el.track.setAttribute("d", d);
-    el.fill.setAttribute("d", d);
+    el.track.setAttribute("d", d); el.fill.setAttribute("d", d);
     el.ticks.innerHTML = "";
     var minor = u.step / 4, n = Math.round(u.max / minor);
     for (var i = 0; i <= n; i++) {
@@ -152,8 +214,7 @@ button:active{opacity:.8}
       if (major) {
         var pl = pt(a, 98), t = document.createElementNS(NS, "text");
         t.setAttribute("x", pl[0]); t.setAttribute("y", pl[1]);
-        t.setAttribute("class", "lbl");
-        t.textContent = v;
+        t.setAttribute("class", "lbl"); t.textContent = v;
         el.ticks.appendChild(t);
       }
     }
@@ -171,32 +232,66 @@ button:active{opacity:.8}
   }
   function kick() { if (!raf) raf = requestAnimationFrame(loop); }
 
-  // ---------- Pantalla ----------
-  function fmt(ms) {
-    var u = UNITS[unit], v = ms * u.k;
-    return u.dec ? v.toFixed(u.dec) : String(Math.round(v));
-  }
+  // ---------- Formato ----------
+  function fmt(ms) { var u = UNITS[unit], v = ms * u.k; return u.dec ? v.toFixed(u.dec) : String(Math.round(v)); }
   function mmss(s) {
     s = Math.floor(s);
     var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
     var p = function (n) { return n < 10 ? "0" + n : "" + n; };
     return (h ? h + ":" : "") + p(m) + ":" + p(x);
   }
-  function refresh(curMs) {
-    var u = UNITS[unit];
-    el.num.textContent = fmt(curMs);
-    el.unitBtn.textContent = u.name;
-    target = curMs * u.k;
-    kick();
-    el.max.textContent = fmt(st.max);
-    el.avg.textContent = fmt(st.moving > 0 ? st.dist / st.moving : 0);
-    var miles = unit === "mph";
-    el.distU.textContent = miles ? "mi" : "km";
-    el.dist.textContent = (st.dist / (miles ? 1609.344 : 1000)).toFixed(2);
-    el.time.textContent = mmss(st.elapsed);
+  function fdist(m) { var mi = unit === "mph"; return (m / (mi ? 1609.344 : 1000)).toFixed(2) + (mi ? " mi" : " km"); }
+  function times() {
+    el.tmov.textContent = mmss(st.moving); el.ttot.textContent = mmss(st.elapsed); el.tstop.textContent = mmss(st.stopped);
   }
 
-  // ---------- Cálculo ----------
+  // ---------- Pantalla ----------
+  function refresh(v) {
+    var u = UNITS[unit], s = fmt(v);
+    el.num.textContent = s; el.hudNum.textContent = s;
+    el.unitBtn.textContent = u.name; el.hudUnit.textContent = u.name;
+    target = v * u.k; kick();
+    el.max.textContent = fmt(st.max);
+    el.avg.textContent = fmt(st.moving > 0 ? st.dist / st.moving : 0);
+    var mi = unit === "mph";
+    el.distU.textContent = mi ? "mi" : "km";
+    el.dist.textContent = (st.dist / (mi ? 1609.344 : 1000)).toFixed(2);
+    el.lim.textContent = limitMs > 0 ? fmt(limitMs) + " " + u.name : "Apagada";
+    times();
+    checkAlert(v);
+  }
+
+  // ---------- Alerta de velocidad ----------
+  function initAudio() {
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (AC && !audio) audio = new AC();
+      if (audio && audio.state === "suspended") audio.resume();
+    } catch (e) {}
+  }
+  function beep() {
+    try {
+      if (audio) {
+        var o = audio.createOscillator(), g = audio.createGain();
+        o.type = "square"; o.frequency.value = 880; g.gain.value = 0.15;
+        o.connect(g); g.connect(audio.destination);
+        o.start(); o.stop(audio.currentTime + 0.18);
+      }
+      if (navigator.vibrate) navigator.vibrate(200);
+    } catch (e) {}
+  }
+  function checkAlert(v) {
+    var over = limitMs > 0 && v > limitMs;
+    document.body.classList.toggle("over", over);
+    if (over && running) { var n = Date.now(); if (n - lastBeep > 1800) { lastBeep = n; beep(); } }
+  }
+  function syncLimInput() {
+    var u = UNITS[unit];
+    el.limUnit.textContent = u.name;
+    el.limInput.value = limitMs > 0 ? (limitMs * u.k).toFixed(u.dec ? 1 : 0) : "0";
+  }
+
+  // ---------- Cálculo y filtros ----------
   function hav(a, b) {
     var R = 6371000, r = Math.PI / 180;
     var dLat = (b.lat - a.lat) * r, dLon = (b.lon - a.lon) * r;
@@ -204,56 +299,83 @@ button:active{opacity:.8}
             Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
     return 2 * R * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
   }
+  // Kalman de posición
+  function posFilter(lat, lon, acc, dt) {
+    acc = Math.max(acc, 3);
+    if (!kp) { kp = { lat: lat, lon: lon, v: acc * acc }; return kp; }
+    kp.v += dt * Q_POS * Q_POS;
+    var K = kp.v / (kp.v + acc * acc);
+    kp.lat += K * (lat - kp.lat); kp.lon += K * (lon - kp.lon);
+    kp.v = (1 - K) * kp.v;
+    return kp;
+  }
+  // Kalman de velocidad
+  function spdFilter(z, sig, dt) {
+    if (!ks) { ks = { x: z, p: sig * sig }; return z; }
+    ks.p += Q_SPD * dt;
+    var K = ks.p / (ks.p + sig * sig);
+    ks.x += K * (z - ks.x);
+    ks.p = (1 - K) * ks.p;
+    return ks.x;
+  }
+
+  function record(f, v, alt, t) {
+    if (!running) return;
+    var add = false;
+    if (!lastPt) add = true;
+    else if (v > 0 && (t - lastPt.t >= 3000 || hav(lastPt, f) >= 10)) add = true;
+    if (!add) return;
+    lastPt = { lat: f.lat, lon: f.lon, t: t };
+    trip.pts.push([+f.lat.toFixed(6), +f.lon.toFixed(6), Math.round(t / 1000), +v.toFixed(1),
+                   (alt != null && isFinite(alt)) ? Math.round(alt) : null]);
+    if (trip.pts.length > MAX_PTS) trip.pts = trip.pts.filter(function (_, i) { return i % 2 === 0; });
+  }
 
   function onPos(p) {
     var c = p.coords, now = p.timestamp || Date.now();
     el.acc.textContent = isFinite(c.accuracy) ? "±" + Math.round(c.accuracy) + " m" : "–";
     el.alt.textContent = (c.altitude != null && isFinite(c.altitude)) ? Math.round(c.altitude) + " m" : "–";
 
-    if (c.accuracy > MAX_ACC) {
+    if (!(c.accuracy <= MAX_ACC)) {
       say("Señal GPS débil (±" + Math.round(c.accuracy) + " m). Sal a un lugar abierto.", "warn");
-      prev = null;
       return;
     }
+    var dt = lastFix ? (now - lastFix) / 1000 : 0;
+    if (lastFix && dt <= 0) return;                                    // lectura repetida
+    if (lastFix && dt > 15) { kp = null; ks = null; lowCount = 0; }    // hueco largo: reiniciar filtros
 
-    var cur = { lat: c.latitude, lon: c.longitude, t: now };
-    var v = null, d = 0, dt = 0;
-    if (c.speed != null && isFinite(c.speed) && c.speed >= 0) v = c.speed;   // velocidad Doppler del GPS (la más precisa)
-    if (prev) {
-      dt = (now - prev.t) / 1000;
-      if (dt <= 0) return;                                                    // lectura repetida
-      d = hav(prev, cur);
-      if (v === null && dt <= 10) {
-        // Respaldo: distancia / tiempo, solo si el desplazamiento supera el error del GPS
-        v = (dt >= 0.5 && d > Math.max(3, c.accuracy * 0.6)) ? d / dt : 0;
-      }
-    }
-    prev = cur;
+    var prevPos = kp ? { lat: kp.lat, lon: kp.lon } : null;
+    var f = posFilter(c.latitude, c.longitude, c.accuracy, dt);
 
-    if (v === null) { say("Esperando una segunda lectura del GPS…", "warn"); return; }
-    if (v > MAX_V) return;                                                    // salto imposible
+    var z = null, sig = 1;
+    if (c.speed != null && isFinite(c.speed) && c.speed >= 0) { z = c.speed; sig = 0.5 + c.accuracy * 0.02; }   // Doppler
+    else if (prevPos && dt > 0 && dt <= 10) { z = hav(prevPos, f) / dt; sig = Math.max(1, c.accuracy / dt); }  // respaldo
+    lastFix = now;
+
+    if (z === null) { say("Esperando una segunda lectura del GPS…", "warn"); return; }
+    if (z > MAX_V) return;
 
     lastGood = Date.now(); hasFix = true;
-    if (v < MIN_V) { v = 0; d = 0; smooth = 0; }
-    else {
-      // Suavizado que depende del tiempo entre lecturas
-      var k = dt > 0 ? 1 - Math.exp(-dt / 1.0) : 0.6;
-      smooth = smooth === 0 ? v : smooth + (v - smooth) * k;
-      v = smooth;
-      if (d > 0 && dt > 0 && d / dt <= MAX_V) st.dist += d;
-    }
+    lowCount = z < MIN_V ? lowCount + 1 : 0;
+    var v;
+    if (lowCount >= 2) { ks = null; v = 0; }                            // detenido (pausa automática)
+    else { v = spdFilter(z, sig, dt); if (v < 0) v = 0; }
+    curV = v;
 
-    if (v > st.max) st.max = v;
+    if (v > 0) {
+      if (dt > 0 && dt <= 5) st.dist += v * dt;                         // distancia = velocidad filtrada × tiempo
+      if (v > st.max) st.max = v;
+    }
+    record(f, v, c.altitude, now);
     refresh(v);
-    say(isNative() ? "GPS activo (nativo)" : "GPS activo", "ok");
+    say(v > 0 ? "GPS activo · " + srcLabel : "Detenido · pausa automática", v > 0 ? "ok" : "");
   }
 
   function onErr(e) {
-    var msg = ((e && e.message) || "").toLowerCase();
-    var code = e && e.code;
-    if (code === 1 || /denied|permission|permiso/.test(msg)) {
+    var msg = ((e && e.message) || "").toLowerCase(), code = e && e.code;
+    if (code === 1 || code === "NOT_AUTHORIZED" || /denied|permission|permiso/.test(msg)) {
       stop();
-      say("Permiso de ubicación denegado. Actívalo en Ajustes > Apps > Velocímetro > Permisos > Ubicación (precisa) y toca Iniciar.", "bad");
+      say("Permiso de ubicación denegado. Ve a Ajustes > Apps > Velocímetro > Permisos > Ubicación, elige «Permitir» con ubicación precisa y toca Iniciar.", "bad");
     } else if (code === 2 || /disabled|unavailable|desactiv/.test(msg)) {
       say("No se pudo obtener la ubicación. Activa el GPS del teléfono.", "bad");
     } else if (code === 3 || /timeout/.test(msg)) {
@@ -266,97 +388,93 @@ button:active{opacity:.8}
   function tick() {
     var now = Date.now(), dt = (now - lastTick) / 1000;
     lastTick = now;
-    if (dt > 0 && dt < 5) {
+    if (dt > 0 && dt < 120) {
       st.elapsed += dt;
-      if (target > 0) st.moving += dt;
+      if (hasFix) { if (curV > 0) st.moving += dt; else st.stopped += dt; }
     }
     if (hasFix && now - lastGood > STALE_MS) {
-      smooth = 0; prev = null;
-      say("Se perdió la señal GPS. Mantén la pantalla encendida y con vista al cielo.", "warn");
+      ks = null; curV = 0; lowCount = 0;
+      say("Se perdió la señal GPS. Sal a un lugar abierto.", "warn");
       refresh(0);
-    } else {
-      el.time.textContent = mmss(st.elapsed);
-    }
+    } else { times(); }
+    if (++saveCnt >= 10) { saveCnt = 0; saveCur(); }
   }
 
-  // ---------- Pantalla siempre encendida ----------
+  // ---------- Pantalla encendida ----------
   function lock() {
     try {
-      if ("wakeLock" in navigator && running) {
+      if ("wakeLock" in navigator && running)
         navigator.wakeLock.request("screen").then(function (w) { wake = w; }).catch(function () {});
-      }
     } catch (e) {}
   }
-  function unlock() {
-    try { if (wake) wake.release(); } catch (e) {}
-    wake = null;
-  }
+  function unlock() { try { if (wake) wake.release(); } catch (e) {} wake = null; }
   document.addEventListener("visibilitychange", function () {
     if (document.visibilityState === "visible" && running) lock();
+    if (document.visibilityState === "hidden") saveCur();
   });
 
-  // ---------- GPS (nativo en la APK, navegador en la web) ----------
+  // ---------- GPS: segundo plano > nativo > navegador ----------
   function isNative() {
-    return !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" &&
-              window.Capacitor.isNativePlatform() && window.Capacitor.Plugins &&
-              window.Capacitor.Plugins.Geolocation);
+    return !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
   }
+  function plug(n) { return (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins[n]) || null; }
 
-  function beginWatch() {
+  function fallbackWatch() {
     var opts = { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 };
-    if (isNative()) {
-      var G = window.Capacitor.Plugins.Geolocation;
+    var G = isNative() ? plug("Geolocation") : null;
+    if (G) {
+      srcLabel = "nativo";
       G.requestPermissions({ permissions: ["location"] }).then(function (r) {
         if (!running) return;
-        if (r && r.location !== "granted") {
-          if (r.coarseLocation === "granted") {
-            say("Solo tienes ubicación aproximada. Activa «Usar ubicación precisa» en los permisos de la app.", "bad");
-          } else {
-            onErr({ code: 1 });
-          }
-          if (!r || r.coarseLocation !== "granted") return;
-        }
-        return G.watchPosition(opts, function (pos, err) {
-          if (err) onErr(err); else if (pos) onPos(pos);
-        }).then(function (id) {
-          if (!running) { try { G.clearWatch({ id: id }); } catch (e) {} } else { nativeId = id; }
-        });
-      }).catch(function (e) { onErr(e); });
+        if (r && r.location !== "granted" && r.coarseLocation !== "granted") { onErr({ code: 1 }); return; }
+        if (r && r.location !== "granted") say("Solo tienes ubicación aproximada. Activa «Usar ubicación precisa» en los permisos.", "bad");
+        return G.watchPosition(opts, function (pos, err) { if (err) onErr(err); else if (pos) onPos(pos); })
+          .then(function (id) { if (!running) { try { G.clearWatch({ id: id }); } catch (e) {} } else { nativeId = id; } });
+      }).catch(onErr);
     } else {
+      srcLabel = "web";
       watchId = navigator.geolocation.watchPosition(onPos, onErr, opts);
     }
   }
 
-  function endWatch() {
-    if (nativeId !== null) {
-      try { window.Capacitor.Plugins.Geolocation.clearWatch({ id: nativeId }); } catch (e) {}
-      nativeId = null;
+  function beginWatch() {
+    var BG = isNative() ? plug("BackgroundGeolocation") : null;
+    if (BG && BG.addWatcher) {
+      srcLabel = "segundo plano";
+      BG.addWatcher({
+        backgroundTitle: "Velocímetro GPS activo",
+        backgroundMessage: "Registrando tu velocidad y recorrido",
+        requestPermissions: true, stale: false, distanceFilter: 0
+      }, function (l, err) {
+        if (err) { onErr(err); return; }
+        if (l) onPos({ coords: { latitude: l.latitude, longitude: l.longitude, accuracy: l.accuracy,
+                                 speed: l.speed, altitude: l.altitude }, timestamp: l.time });
+      }).then(function (id) {
+        if (!running) { try { BG.removeWatcher({ id: id }); } catch (e) {} } else { bgId = id; }
+      }).catch(function () { if (running) fallbackWatch(); });
+    } else {
+      fallbackWatch();
     }
+  }
+
+  function endWatch() {
+    if (bgId !== null) { try { plug("BackgroundGeolocation").removeWatcher({ id: bgId }); } catch (e) {} bgId = null; }
+    if (nativeId !== null) { try { plug("Geolocation").clearWatch({ id: nativeId }); } catch (e) {} nativeId = null; }
     if (watchId !== null) { try { navigator.geolocation.clearWatch(watchId); } catch (e) {} watchId = null; }
   }
 
   // ---------- Control ----------
   function start() {
     if (!isNative()) {
-      if (!("geolocation" in navigator)) {
-        say("Este navegador no tiene geolocalización. Prueba con Chrome o Safari actualizados.", "bad");
-        return;
-      }
-      if (!window.isSecureContext) {
-        say("La ubicación solo funciona con HTTPS. Instala la APK o abre la página desde una dirección HTTPS.", "bad");
-        return;
-      }
+      if (!("geolocation" in navigator)) { say("Este navegador no tiene geolocalización.", "bad"); return; }
+      if (!window.isSecureContext) { say("La ubicación solo funciona con HTTPS. Instala la APK.", "bad"); return; }
     }
-    running = true; hasFix = false; prev = null; smooth = 0; lastGood = 0; lastTick = Date.now();
+    initAudio();
+    running = true; hasFix = false; kp = null; ks = null; lastFix = null; lowCount = 0; curV = 0;
+    lastGood = 0; lastTick = Date.now(); lastPt = null;
     el.go.textContent = "Detener"; el.go.classList.add("on");
     say("Buscando señal GPS…", "warn");
-    try {
-      beginWatch();
-    } catch (e) {
-      stop();
-      say("No se pudo iniciar el GPS: " + e.message, "bad");
-      return;
-    }
+    try { beginWatch(); } catch (e) { stop(); say("No se pudo iniciar el GPS: " + e.message, "bad"); return; }
     timer = setInterval(tick, 1000);
     lock();
   }
@@ -365,31 +483,109 @@ button:active{opacity:.8}
     endWatch();
     clearInterval(timer); timer = null;
     unlock();
-    smooth = 0; prev = null;
+    curV = 0; ks = null; kp = null; lowCount = 0;
     el.go.textContent = "Iniciar"; el.go.classList.remove("on");
-    refresh(0); save();
+    refresh(0); saveCur();
     say("Detenido. Toca Iniciar para continuar.", "");
   }
+  function finishTrip() {
+    if (running) stop();
+    if (st.dist >= 50) {
+      var trips = getTrips();
+      trips.unshift({ id: Date.now(), start: trip.start, end: Date.now(), dist: st.dist, moving: st.moving,
+                      elapsed: st.elapsed, max: st.max, pts: trip.pts });
+      putTrips(trips);
+      say("Viaje guardado en el historial (" + fdist(st.dist) + ").", "ok");
+    } else {
+      say("Viaje muy corto (menos de 50 m): no se guardó.", "warn");
+    }
+    st = newStats(); trip = newTrip(); lastPt = null; curV = 0;
+    refresh(0); saveCur();
+  }
 
-  el.go.addEventListener("click", function () { running ? stop() : start(); });
-  el.reset.addEventListener("click", function () {
-    st = { dist: 0, moving: 0, elapsed: 0, max: 0 };
-    smooth = 0; prev = null; shown = 0;
-    refresh(0); save();
+  // ---------- GPX e historial ----------
+  function pad(n) { return n < 10 ? "0" + n : "" + n; }
+  function stamp(ms) { var d = new Date(ms); return d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + "-" + pad(d.getHours()) + pad(d.getMinutes()); }
+  function toGpx(t) {
+    var s = '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Velocimetro GPS" xmlns="http://www.topografix.com/GPX/1/1">\n' +
+            '<trk><name>Viaje ' + stamp(t.start) + '</name><trkseg>\n';
+    (t.pts || []).forEach(function (p) {
+      s += '<trkpt lat="' + p[0] + '" lon="' + p[1] + '">' + (p[4] != null ? '<ele>' + p[4] + '</ele>' : '') +
+           '<time>' + new Date(p[2] * 1000).toISOString() + '</time><extensions><speed>' + p[3] + '</speed></extensions></trkpt>\n';
+    });
+    return s + '</trkseg></trk>\n</gpx>\n';
+  }
+  function note(text) { el.histMsg.textContent = text; }
+  function exportTrip(t) {
+    if (!t.pts || !t.pts.length) { note("Este viaje no tiene recorrido guardado."); return; }
+    var xml = toGpx(t), name = "viaje-" + stamp(t.start) + ".gpx";
+    var FS = plug("Filesystem"), SH = plug("Share");
+    if (isNative() && FS && SH) {
+      FS.writeFile({ path: name, data: xml, directory: "CACHE", encoding: "utf8" })
+        .then(function (r) { return SH.share({ title: "Viaje GPX", url: r.uri, dialogTitle: "Exportar viaje" }); })
+        .catch(function (e) { note("No se pudo exportar: " + ((e && e.message) || e)); });
+    } else {
+      try {
+        var a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([xml], { type: "application/gpx+xml" }));
+        a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      } catch (e) { note("No se pudo exportar: " + e.message); }
+    }
+  }
+  function renderHist() {
+    var trips = getTrips(), u = UNITS[unit];
+    el.histList.innerHTML = "";
+    el.histEmpty.style.display = trips.length ? "none" : "block";
+    trips.forEach(function (t) {
+      var box = document.createElement("div"); box.className = "trip";
+      var h = document.createElement("b"); h.textContent = new Date(t.start).toLocaleString();
+      var m = document.createElement("div"); m.className = "meta";
+      m.textContent = fdist(t.dist) + " · " + mmss(t.moving) + " en mov. · máx " + fmt(t.max) + " " + u.name +
+                      " · prom " + fmt(t.moving > 0 ? t.dist / t.moving : 0) + " " + u.name;
+      var b1 = document.createElement("button"); b1.textContent = "Exportar GPX"; b1.setAttribute("data-act", "gpx"); b1.setAttribute("data-id", t.id);
+      var b2 = document.createElement("button"); b2.textContent = "Borrar"; b2.setAttribute("data-act", "del"); b2.setAttribute("data-id", t.id);
+      box.appendChild(h); box.appendChild(m); box.appendChild(b1); box.appendChild(b2);
+      el.histList.appendChild(box);
+    });
+  }
+  el.histList.addEventListener("click", function (ev) {
+    var b = ev.target.closest ? ev.target.closest("button") : null;
+    if (!b) return;
+    var id = Number(b.getAttribute("data-id")), trips = getTrips();
+    var t = trips.filter(function (x) { return x.id === id; })[0];
+    if (!t) return;
+    if (b.getAttribute("data-act") === "gpx") exportTrip(t);
+    else if (window.confirm("¿Borrar este viaje?")) {
+      putTrips(trips.filter(function (x) { return x.id !== id; })); renderHist();
+    }
   });
+
+  // ---------- Eventos ----------
+  el.go.addEventListener("click", function () { running ? stop() : start(); });
+  el.save.addEventListener("click", finishTrip);
   el.unitBtn.addEventListener("click", function () {
     unit = ORDER[(ORDER.indexOf(unit) + 1) % ORDER.length];
-    drawDial(); shown = 0; refresh(running ? smooth : 0); save();
+    drawDial(); shown = 0; refresh(running ? curV : 0); syncLimInput(); saveCur();
   });
-  window.addEventListener("pagehide", save);
+  el.hudBtn.addEventListener("click", function () { el.hud.classList.add("open"); });
+  el.hud.addEventListener("click", function () { el.hud.classList.remove("open"); });
+  el.histBtn.addEventListener("click", function () { note("Los viajes se guardan en este teléfono. Puedes exportarlos como GPX."); renderHist(); el.histPanel.classList.add("open"); });
+  el.histClose.addEventListener("click", function () { el.histPanel.classList.remove("open"); });
+  el.setBtn.addEventListener("click", function () { syncLimInput(); el.setPanel.classList.add("open"); });
+  el.setClose.addEventListener("click", function () {
+    var v = parseFloat(el.limInput.value);
+    limitMs = (isFinite(v) && v > 0) ? v / UNITS[unit].k : 0;
+    el.setPanel.classList.remove("open");
+    refresh(running ? curV : 0); saveCur();
+  });
+  window.addEventListener("pagehide", saveCur);
 
   // ---------- Inicio ----------
-  load();
+  loadPrefs();
   drawDial();
   refresh(0);
-  if (!window.isSecureContext && location.protocol !== "file:" && !isNative()) {
-    say("Esta página no usa HTTPS, así que el GPS no funcionará.", "bad");
-  }
+  if (st.dist > 0) say("Viaje anterior recuperado. Toca Iniciar para continuar o Guardar viaje para terminarlo.", "warn");
+  else if (!window.isSecureContext && location.protocol !== "file:" && !isNative()) say("Esta página no usa HTTPS, así que el GPS no funcionará.", "bad");
 })();
 </script>
 </body>
